@@ -7,10 +7,16 @@ import { ManualClock } from "../testing/manual-clock"
 
 let renderer: TestRenderer | null = null
 let previousShowConsole: string | undefined
+let previousUseAlternateScreen: string | undefined
+let previousOverrideStdout: string | undefined
 
 beforeEach(() => {
   previousShowConsole = process.env.SHOW_CONSOLE
+  previousUseAlternateScreen = process.env.OTUI_USE_ALTERNATE_SCREEN
+  previousOverrideStdout = process.env.OTUI_OVERRIDE_STDOUT
   delete process.env.SHOW_CONSOLE
+  delete process.env.OTUI_USE_ALTERNATE_SCREEN
+  delete process.env.OTUI_OVERRIDE_STDOUT
   clearEnvCache()
 })
 
@@ -23,6 +29,18 @@ afterEach(() => {
     delete process.env.SHOW_CONSOLE
   } else {
     process.env.SHOW_CONSOLE = previousShowConsole
+  }
+
+  if (previousUseAlternateScreen === undefined) {
+    delete process.env.OTUI_USE_ALTERNATE_SCREEN
+  } else {
+    process.env.OTUI_USE_ALTERNATE_SCREEN = previousUseAlternateScreen
+  }
+
+  if (previousOverrideStdout === undefined) {
+    delete process.env.OTUI_OVERRIDE_STDOUT
+  } else {
+    process.env.OTUI_OVERRIDE_STDOUT = previousOverrideStdout
   }
 
   clearEnvCache()
@@ -110,4 +128,58 @@ test("CliRenderer flushes captured output when leaving split-footer for alternat
   renderer.screenMode = "alternate-screen"
 
   expect(capture.size).toBe(0)
+})
+
+test("CliRenderer allows env to force main-screen mode", async () => {
+  process.env.OTUI_USE_ALTERNATE_SCREEN = "false"
+  clearEnvCache()
+
+  const result = await createTestRenderer({
+    screenMode: "alternate-screen",
+  })
+
+  renderer = result.renderer
+
+  expect(renderer.screenMode).toBe("main-screen")
+})
+
+test("CliRenderer allows env to force alternate-screen mode", async () => {
+  process.env.OTUI_USE_ALTERNATE_SCREEN = "true"
+  clearEnvCache()
+
+  const result = await createTestRenderer({
+    screenMode: "main-screen",
+  })
+
+  renderer = result.renderer
+
+  expect(renderer.screenMode).toBe("alternate-screen")
+})
+
+test("CliRenderer allows env to force passthrough stdout", async () => {
+  process.env.OTUI_OVERRIDE_STDOUT = "false"
+  clearEnvCache()
+
+  const result = await createTestRenderer({
+    screenMode: "split-footer",
+    externalOutputMode: "capture-stdout",
+  })
+
+  renderer = result.renderer
+
+  expect(renderer.externalOutputMode).toBe("passthrough")
+})
+
+test("CliRenderer allows env to force captured stdout in split-footer", async () => {
+  process.env.OTUI_OVERRIDE_STDOUT = "true"
+  clearEnvCache()
+
+  const result = await createTestRenderer({
+    screenMode: "split-footer",
+    externalOutputMode: "passthrough",
+  })
+
+  renderer = result.renderer
+
+  expect(renderer.externalOutputMode).toBe("capture-stdout")
 })

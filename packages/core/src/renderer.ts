@@ -53,6 +53,20 @@ registerEnvVar({
 })
 
 registerEnvVar({
+  name: "OTUI_USE_ALTERNATE_SCREEN",
+  description: "When explicitly set, force screen mode selection: true=alternate-screen, false=main-screen.",
+  type: "boolean",
+  default: true,
+})
+
+registerEnvVar({
+  name: "OTUI_OVERRIDE_STDOUT",
+  description: "When explicitly set, force stdout routing: false=passthrough, true=capture in split-footer mode.",
+  type: "boolean",
+  default: true,
+})
+
+registerEnvVar({
   name: "OTUI_DEBUG",
   description: "Enable debug mode to capture all raw input for debugging purposes.",
   type: "boolean",
@@ -206,6 +220,43 @@ function normalizeFooterHeight(footerHeight: number | undefined): number {
   }
 
   return normalizedFooterHeight
+}
+
+function resolveScreenMode(config: CliRendererConfig): ScreenMode {
+  if (process.env.OTUI_USE_ALTERNATE_SCREEN !== undefined) {
+    return env.OTUI_USE_ALTERNATE_SCREEN ? "alternate-screen" : "main-screen"
+  }
+
+  return config.screenMode ?? "alternate-screen"
+}
+
+function resolveExternalOutputMode(config: CliRendererConfig, screenMode: ScreenMode): ExternalOutputMode {
+  if (process.env.OTUI_OVERRIDE_STDOUT !== undefined) {
+    if (!env.OTUI_OVERRIDE_STDOUT) {
+      return "passthrough"
+    }
+
+    return screenMode === "split-footer" ? "capture-stdout" : "passthrough"
+  }
+
+  return config.externalOutputMode ?? (screenMode === "split-footer" ? "capture-stdout" : "passthrough")
+}
+
+function resolveRendererModes(config: CliRendererConfig): {
+  screenMode: ScreenMode
+  footerHeight: number
+  externalOutputMode: ExternalOutputMode
+} {
+  const screenMode = resolveScreenMode(config)
+  const footerHeight =
+    screenMode === "split-footer" ? normalizeFooterHeight(config.footerHeight) : DEFAULT_FOOTER_HEIGHT
+  const externalOutputMode = resolveExternalOutputMode(config, screenMode)
+
+  return {
+    screenMode,
+    footerHeight,
+    externalOutputMode,
+  }
 }
 
 const DEFAULT_FORWARDED_ENV_KEYS = [
@@ -377,11 +428,7 @@ export async function createCliRenderer(config: CliRendererConfig = {}): Promise
   }
   const stdin = config.stdin || process.stdin
   const stdout = config.stdout || process.stdout
-  const screenMode = config.screenMode ?? "alternate-screen"
-  const footerHeight =
-    screenMode === "split-footer" ? normalizeFooterHeight(config.footerHeight) : DEFAULT_FOOTER_HEIGHT
-  const externalOutputMode =
-    config.externalOutputMode ?? (screenMode === "split-footer" ? "capture-stdout" : "passthrough")
+  const { screenMode, footerHeight, externalOutputMode } = resolveRendererModes(config)
 
   if (externalOutputMode === "capture-stdout" && screenMode !== "split-footer") {
     throw new Error('externalOutputMode "capture-stdout" requires screenMode "split-footer"')
@@ -654,11 +701,7 @@ export class CliRenderer extends EventEmitter implements RenderContext {
     this.width = width
     this.height = height
     this._useThread = config.useThread === undefined ? false : config.useThread
-    const screenMode = config.screenMode ?? "alternate-screen"
-    const footerHeight =
-      screenMode === "split-footer" ? normalizeFooterHeight(config.footerHeight) : DEFAULT_FOOTER_HEIGHT
-    const externalOutputMode =
-      config.externalOutputMode ?? (screenMode === "split-footer" ? "capture-stdout" : "passthrough")
+    const { screenMode, footerHeight, externalOutputMode } = resolveRendererModes(config)
 
     if (externalOutputMode === "capture-stdout" && screenMode !== "split-footer") {
       throw new Error('externalOutputMode "capture-stdout" requires screenMode "split-footer"')
